@@ -1,0 +1,5 @@
+.session/
+samples/*.har
+samples/*cookies*
+samples/*storage_state*
+*.env

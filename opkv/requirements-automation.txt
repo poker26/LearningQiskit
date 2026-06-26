@@ -1,0 +1,4 @@
+# Опциональные зависимости для opkv/parser_prototype.py (режим playwright).
+# Не входят в корневой requirements.txt — основной пайплайн VQE их не требует.
+playwright>=1.40.0
+httpx>=0.27.0
