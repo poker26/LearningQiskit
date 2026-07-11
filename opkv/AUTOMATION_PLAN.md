@@ -10,7 +10,12 @@
 
 **ОПКВ** — аббревиатура «**О**блачная **П**латформа **К**вантовых **В**ычислений» (термин дорожной карты РФ по квантовым вычислениям, курируемой Росатомом). Это **класс платформ**, а не одно конкретное имя продукта.
 
-В репозитории под «ОПКВ» понимается **конкретный веб-интерфейс**, куда пользователь вставляет OpenQASM и выбирает backend из dropdown (Ideal Emulator, IQC Yb+ RQC, Atom MSU, SpinQ Triangulum, Qiskit over opkv-java и т.д.). Публичного URL и документации именно этой формы **в открытом доступе не найдено**.
+В репозитории под «ОПКВ» понимается **веб-интерфейс ООО «СП «Квант»** (Росатом / [quant-digital.ru](https://quant-digital.ru/)):
+
+- **URL:** [https://opkv.quant-digital.ru](https://opkv.quant-digital.ru)
+- **Поддержка:** opkv-support@quant-digital.ru
+- OpenQASM 2, dropdown backends (Ideal Emulator, IQC Yb+ RQC, Atom MSU, …)
+- Публичной документации REST API нет; endpoint'ы восстановлены из JS-бандла SPA
 
 ### 1.2. Связанные российские платформы (не идентичны вашей ОПКВ)
 
@@ -19,7 +24,7 @@
 | **QBoard** (РКЦ) | [qboard.tech](https://qboard.tech), [qml.rqc.ru](https://qml.rqc.ru/products/qboard) | SDK, веб | через SDK | Оптимизация, не «вставь QASM в форму» |
 | **Bauman Octillion** | [octillion.bmstu.ru](https://octillion.bmstu.ru), [docs.octillion.bmstu.ru](https://docs.octillion.bmstu.ru/) | **API-токен** в ЛК | Qiskit + QASM | Другой продукт; есть `client.remote(backend=...)` |
 | **ЦКТ МГУ** | [quantum.msu.ru](https://quantum.msu.ru) | облачный доступ (развивается) | Quil (не QASM в первую очередь) | Atom MSU — нейтральные атомы Rb |
-| **ООО «СП «Квант»** | [quant-digital.ru](https://quant-digital.ru/) | облачная платформа (описание без публичного API) | — | Росатом / НКЛ |
+| **ООО «СП «Квант» / ОПКВ** | [opkv.quant-digital.ru](https://opkv.quant-digital.ru), [quant-digital.ru](https://quant-digital.ru/) | JWT `POST /api/v1/token/` | OpenQASM в UI (`/circuits`) | **Целевая платформа репозитория** |
 
 Backend-имена из вашего контекста сопоставляются с **агрегатором** нескольких российских QPU/эмуляторов:
 
@@ -43,9 +48,22 @@ Backend-имена из вашего контекста сопоставляют
 
 ### 1.4. REST / скрытые API
 
-Публичных endpoint'ов для формы «QASM + backend dropdown» **не обнаружено**. Для Bauman Octillion API описан отдельно (токен в ЛК) — это **другой** продукт.
+Публичной документации нет, но **JS-бандл SPA** (`/assets/index-*.js`) содержит:
 
-**Гипотеза для reverse-engineering:** SPA (React/Vue/Angular) → `POST /api/jobs` или GraphQL с телом `{ "qasm": "...", "backend": "...", "shots": N }` → polling `GET /api/jobs/{id}` → JSON с `counts`. Подтверждается только **HAR-захватом** с реальной сессии.
+| Находка | Значение |
+|---------|----------|
+| База API | `https://opkv.quant-digital.ru/api/v1` |
+| Login | `POST /api/v1/token/` body: `{username, password, remember_me}` |
+| Refresh | `POST /api/v1/token/refresh/` |
+| Профиль | `GET /api/v1/me/` |
+| Токен | `access` в ответе → `localStorage.access`, header `Authorization: Bearer …` |
+| Маршруты UI | `/auth/sign-in`, `/circuits/:id/:action?`, `/backends`, `/emulators`, `/tasks/...` |
+| Backends | `GET /api/v1/services/` |
+| Запуск | `POST /api/v1/files/{uid}/start/`, `POST /api/v1/tiles/start/` |
+| Transpile | `POST /api/v1/files/{uid}/transpile/` body `{service_uid}` |
+| **Counts** | `GET /api/v1/tasks/{uid}/results/` |
+
+`POST /api/v1/token/` без учётки отвечает `403` JSON — endpoint доступен (GET на `/api/v1` может отдавать 404 от nginx).
 
 ---
 
@@ -101,7 +119,7 @@ counts = client.submit_qasm(qasm_text, backend="Ideal Emulator", shots=4096)
 | Механизм | Действие |
 |----------|----------|
 | Cookie session | Login once → `storage_state.json` (Playwright) |
-| Bearer JWT | Из HAR: header `Authorization` → env `OPKV_BEARER_TOKEN` |
+| Bearer JWT | Login → env `OPKV_ACCESS_TOKEN` или `--bearer-token` |
 | SSO / captcha | Автоматизация блокируется → только ручной путь |
 
 ---
@@ -153,8 +171,8 @@ python vqe_h2_opkv_energy.py --manifest output/opkv_qasm/energy_uccsd/energy_man
 
 ## 6. Следующие шаги (инженерные)
 
-1. Получить URL + HAR от пользователя.
-2. Разобрать HAR: endpoint submit, poll, формат `counts`.
+1. ~~Получить URL~~ — **https://opkv.quant-digital.ru**
+2. Разобрать HAR: upload QASM → start → `/tasks/{uid}/results/`.
 3. Если REST стабилен — реализовать `HttpOpkvClient` в `parser_prototype.py`.
 4. Иначе — заполнить TODO в `PlaywrightOpkvClient` (селекторы из скрина).
 5. Прогнать smoke QASM, сверить counts с ручным прогоном.
@@ -172,7 +190,7 @@ python vqe_h2_opkv_energy.py --manifest output/opkv_qasm/energy_uccsd/energy_man
 | Надёжность без URL/HAR | ✅ | ❌ |
 | Поддержка | Нулевая | Постоянная при смене UI |
 
-**Вывод:** для **учебного репозitorия H₂ VQE** — **основной путь ручной** (`vqe_h2_opkv_export.py` + `vqe_h2_opkv_energy.py`). Прототип в `opkv/` — задел на будущее, когда появятся URL и HAR.
+**Вывод:** для **учебного репозитория H₂ VQE** — **основной путь ручной**. Прототип в `opkv/` готов к доработке после HAR (URL и API auth уже известны).
 
 ---
 

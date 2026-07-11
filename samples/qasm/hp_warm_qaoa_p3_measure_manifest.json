@@ -1,0 +1,16 @@
+{
+  "warm_bitstring_q0_first": "010100",
+  "qaoa_reps": 3,
+  "optimal_parameters": [
+    0.25192299806263785,
+    1.8729192154817005,
+    4.1662428748138725,
+    -0.49115549953828547,
+    5.67554612729604,
+    0.048673136992666
+  ],
+  "files": [
+    "hp_warm_qaoa_p3_measure.qasm",
+    "hp_warm_qaoa_p3_measure_flat.qasm"
+  ]
+}

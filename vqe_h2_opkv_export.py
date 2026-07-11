@@ -5,7 +5,8 @@
 считаете энергию: python vqe_h2_opkv_energy.py --manifest ...
 
 Режимы:
-  --mode smoke     одна схема Hartree–Fock + измерение (проверка платформы)
+  --mode smoke     Hartree–Fock H₂ + measure (4 qubits)
+  --mode minimal   1 кубит, X + measure — минимальный smoke
   --mode energy    5 QASM-файлов (группы commuting Паули) для оценки ⟨H_el⟩
 
 Пример:
@@ -126,6 +127,24 @@ def export_smoke_bundle(output_directory: Path) -> Path:
     return manifest_path
 
 
+def export_smoke_minimal_bundle(output_directory: Path) -> Path:
+    qasm_path = output_directory / "smoke_minimal_x.qasm"
+    qasm_path.write_text(
+        'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[1];\ncreg c[1];\nx q[0];\nmeasure q[0] -> c[0];\n',
+        encoding="utf-8",
+    )
+    manifest = {
+        "mode": "smoke_minimal",
+        "description": "1 кубит: X → measure. Самый простой детерминированный тест платформы.",
+        "qasm_file": qasm_path.name,
+        "expected_counts_ideal": {"1": "100% shots"},
+        "expected_note": "Ideal Emulator: counts {'1': N}. Endian UI может показать иначе.",
+    }
+    manifest_path = output_directory / "smoke_minimal_manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    return manifest_path
+
+
 def export_energy_bundle(
     output_directory: Path,
     variant_key: str,
@@ -202,9 +221,9 @@ def parse_command_line() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Экспорт QASM 2 для ручного ОПКВ.")
     parser.add_argument(
         "--mode",
-        choices=["smoke", "energy"],
+        choices=["smoke", "minimal", "energy"],
         default="smoke",
-        help="smoke = HF; energy = 5 групп Паули для ⟨H_el⟩.",
+        help="smoke = HF H₂; minimal = 1 qubit X; energy = 5 групп Паули.",
     )
     parser.add_argument(
         "--variant",
@@ -240,22 +259,31 @@ def main() -> None:
     output_directory.mkdir(parents=True, exist_ok=True)
 
     print("=" * 72)
-    print("ОПКВ: экспорт OpenQASM 2 (ручной запуск в веб-UI)")
+    print("ОПКВ: экспорт OpenQASM 2")
     print("=" * 72)
     print(
-        "API ключей нет → вы вставляете QASM в браузере → присылаете counts → "
-        "vqe_h2_opkv_energy.py считает ⟨H_el⟩.",
+        "Автозапуск: python vqe_h2_opkv_run.py --manifest ... "
+        "(нужны OPKV_USERNAME/OPKV_PASSWORD в .env).",
     )
     print()
 
     if args.mode == "smoke":
         manifest_path = export_smoke_bundle(output_directory)
-        print("[smoke] Сначала проверьте платформу одним файлом:")
+        print("[smoke] Hartree–Fock H₂ (4 qubits):")
         print(f"  QASM: {output_directory / 'smoke_hf_measure.qasm'}")
         print(f"  Manifest: {manifest_path}")
         print()
-        print("В UI выберите, например: Ideal Emulator или Qiskit Aer Simulator IBM.")
-        print("Пришлите counts — разберём формат битовых строк.")
+        print("  python vqe_h2_opkv_run.py --mode smoke --backend \"Ideal Emulator\"")
+        return
+
+    if args.mode == "minimal":
+        manifest_path = export_smoke_minimal_bundle(output_directory)
+        print("[minimal] 1 кубит, X + measure:")
+        print(f"  QASM: {output_directory / 'smoke_minimal_x.qasm'}")
+        print(f"  Manifest: {manifest_path}")
+        print()
+        print("  python vqe_h2_opkv_run.py --mode minimal --backend \"Ideal Emulator\" --shots 1024")
+        print("  Ожидание на Ideal: {\"1\": 1024}")
         return
 
     parameter_vector = load_best_parameters(args.params_json, args.variant)
@@ -275,7 +303,10 @@ def main() -> None:
     print(f"  Групп Паули (отдельных QASM): 5")
     print(f"  Manifest: {manifest_path}")
     print()
-    print("Порядок в UI для каждого group_00 … group_04:")
+    print("Автозапуск всех групп:")
+    print(f"  python vqe_h2_opkv_run.py --manifest {manifest_path} --compute-energy")
+    print()
+    print("Ручной fallback (UI):")
     print("  1. Открыть group_XX.qasm в блокноте, скопировать всё.")
     print("  2. Вставить в поле QASM на ОПКВ.")
     print("  3. Выбрать эмулятор (начните с Ideal Emulator).")

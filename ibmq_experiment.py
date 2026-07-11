@@ -66,6 +66,56 @@ def extract_counts_from_sampler_result(pub_result) -> dict[str, int]:
     return measurement_bit_array.get_counts()
 
 
+def select_ibm_quantum_backend(runtime_service, backend_name: str | None, min_num_qubits: int):
+    if backend_name:
+        return runtime_service.backend(backend_name)
+    return runtime_service.least_busy(
+        min_num_qubits=min_num_qubits,
+        operational=True,
+        simulator=False,
+    )
+
+
+def transpile_circuit_for_backend(
+    circuit: QuantumCircuit,
+    selected_backend,
+    *,
+    optimization_level: int = 1,
+) -> QuantumCircuit:
+    if optimization_level not in {0, 1, 2, 3}:
+        raise ValueError("optimization_level должен быть 0, 1, 2 или 3.")
+    pass_manager = generate_preset_pass_manager(
+        optimization_level=optimization_level,
+        target=selected_backend.target,
+    )
+    return pass_manager.run(circuit)
+
+
+def run_transpiled_circuits_on_ibm_quantum_hardware(
+    transpiled_circuits: list[QuantumCircuit],
+    shot_count: int,
+    selected_backend,
+    *,
+    return_job_metadata: bool = False,
+) -> list[dict[str, int]] | tuple[list[dict[str, int]], str, str]:
+    from qiskit_ibm_runtime import SamplerV2
+
+    sampler = SamplerV2(mode=selected_backend)
+    runtime_job = sampler.run(transpiled_circuits, shots=shot_count)
+    print(
+        f"Задание IBM Quantum (batch={len(transpiled_circuits)}): "
+        f"job_id={runtime_job.job_id()}, backend={selected_backend.name}",
+    )
+    primitive_result = runtime_job.result()
+    hardware_counts_list = [
+        extract_counts_from_sampler_result(pub_result)
+        for pub_result in primitive_result
+    ]
+    if return_job_metadata:
+        return hardware_counts_list, selected_backend.name, runtime_job.job_id()
+    return hardware_counts_list
+
+
 def run_on_ibm_quantum_hardware(
     circuit: QuantumCircuit,
     shot_count: int,
@@ -73,10 +123,11 @@ def run_on_ibm_quantum_hardware(
     *,
     min_num_qubits: int,
     optimization_level: int = 1,
-) -> tuple[dict[str, int], str]:
+    return_job_metadata: bool = False,
+) -> tuple[dict[str, int], str] | tuple[dict[str, int], str, str]:
     if optimization_level not in {0, 1, 2, 3}:
         raise ValueError("optimization_level должен быть 0, 1, 2 или 3.")
-    from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2
+    from qiskit_ibm_runtime import QiskitRuntimeService
 
     quantum_channel = "ibm_quantum_platform"
     runtime_service = QiskitRuntimeService(channel=quantum_channel)
@@ -90,15 +141,18 @@ def run_on_ibm_quantum_hardware(
             simulator=False,
         )
 
-    pass_manager = generate_preset_pass_manager(
+    circuit_for_backend = transpile_circuit_for_backend(
+        circuit,
+        selected_backend,
         optimization_level=optimization_level,
-        target=selected_backend.target,
     )
-    circuit_for_backend = pass_manager.run(circuit)
-
-    sampler = SamplerV2(mode=selected_backend)
-    runtime_job = sampler.run([circuit_for_backend], shots=shot_count)
-    print(f"Задание IBM Quantum: job_id={runtime_job.job_id()}, backend={selected_backend.name}")
-    primitive_result = runtime_job.result()
-    hardware_counts = extract_counts_from_sampler_result(primitive_result[0])
-    return hardware_counts, selected_backend.name
+    batch_result = run_transpiled_circuits_on_ibm_quantum_hardware(
+        [circuit_for_backend],
+        shot_count,
+        selected_backend,
+        return_job_metadata=return_job_metadata,
+    )
+    if return_job_metadata:
+        hardware_counts_list, backend_label, job_id = batch_result
+        return hardware_counts_list[0], backend_label, job_id
+    return batch_result[0], selected_backend.name

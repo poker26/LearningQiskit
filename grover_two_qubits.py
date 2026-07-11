@@ -14,7 +14,9 @@ Grover на 2 кубитах: поиск помеченного состояни
 from __future__ import annotations
 
 import argparse
+import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 
 from qiskit import QuantumCircuit
@@ -94,12 +96,13 @@ def main() -> None:
         aer_counts = run_shot_statistics_on_aer(grover_circuit, aer_backend, shot_count)
         print(f"Aer, shots={shot_count}: {aer_counts}")
 
-        hardware_counts, backend_label = run_on_ibm_quantum_hardware(
+        hardware_counts, backend_label, job_id = run_on_ibm_quantum_hardware(
             grover_circuit,
             shot_count,
             command_line_arguments.backend,
             min_num_qubits=2,
             optimization_level=command_line_arguments.optimization_level,
+            return_job_metadata=True,
         )
         print(f"IBM {backend_label}: {hardware_counts}")
 
@@ -112,6 +115,28 @@ def main() -> None:
         figure.savefig(out_path, dpi=150, bbox_inches="tight")
         figure.clear()
         print(f"Гистограмма сохранена: {out_path}")
+
+        target_bitstring = "11"
+        target_shots = hardware_counts.get(target_bitstring, 0)
+        wrong_shots = shot_count - target_shots
+        summary_payload = {
+            "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "target_state": f"|{target_bitstring}⟩",
+            "shots": shot_count,
+            "backend_name": backend_label,
+            "job_id": job_id,
+            "optimization_level": command_line_arguments.optimization_level,
+            "aer_counts": aer_counts,
+            "ibm_counts": hardware_counts,
+            "ibm_target_fraction": target_shots / shot_count,
+            "ibm_wrong_fraction": wrong_shots / shot_count,
+        }
+        summary_json_path = output_directory / "grover_ibm_summary.json"
+        summary_json_path.write_text(
+            json.dumps(summary_payload, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        print(f"JSON: {summary_json_path}")
         return
 
     shot_count = 2_048

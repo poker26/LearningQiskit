@@ -149,9 +149,11 @@ IBM (1 job)     −1.734633
 
 ## 8. Что можно сделать дальше (без спешки)
 
-- [ ] Урок [Cost functions](https://quantum.cloud.ibm.com/learning/courses/variational-algorithm-design/cost-functions).
-- [ ] Transpile levels 0/1/2 локально (`--ibm-optimization-level`).
-- [ ] Sampler: Bell / GHZ / Grover на IBM (другой примитив).
+- [x] **QAOA / HP folding (HPPHH)** — [`hp-hpphh-konspekt.md`](hp-hpphh-konspekt.md): exact → кодирование → QAOA/VQE → IBM warm sweep.
+- [x] **Cost functions** — [`cost-functions-konspekt.md`](cost-functions-konspekt.md): Estimator vs Sampler, ловушка ⟨H⟩ vs modal (`cost_functions_demo.py`).
+- [x] **Grover на IBM** — [`grover-ibm-konspekt.md`](grover-ibm-konspekt.md): P(|11⟩)≈89% на `ibm_fez` (`grover_two_qubits.py --ibm`).
+- [x] **Transpile levels 0–3 локально** — [`transpile-levels-konspekt.md`](transpile-levels-konspekt.md) (`transpile_levels_compare.py`).
+- [x] **IBM VAD (углубление)** — [`vad-konspekt.md`](vad-konspekt.md): reference states, optimizers, ansätze (`vad_lab.py`).
 - [ ] Не планировать: полный VQE на железе, PEC/ZNE «на максимум».
 
 ---

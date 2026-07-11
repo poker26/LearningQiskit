@@ -112,7 +112,89 @@ python vqe_h2_sto3g.py --use-pyscf
 python vqe_h2_sto3g.py --circuit-only
 ```
 
-Картинки: `output/vqe_h2_sto3g_convergence.png`, схема анзаца `output/vqe_h2_sto3g_ansatz.png`. Подробный разбор: **`vqe-h2-sto3g-poyasneniya.md`**.
+Картинки: `output/vqe_h2_sto3g_convergence.png`, схема анзаца `output/vqe_h2_sto3g_ansatz.png`. Подробный разбор: **`vqe-h2-sto3g-poyasneniya.md`**. Полный конспект всех прогонов: **`vqe-h2-konspekt.md`**.
+
+### 5b. QAOA — сворачивание белка HP (HPPHH)
+
+- **Идея:** combinatorial optimization: exact-перебор на решётке → **6-кубитное кодирование** → **QAOA / warm-QAOA / VQE** → pipeline ideal → noisy Aer → **IBM Sampler** (counts, не Estimator).
+- **Урок:** standard QAOA может иметь ground в суперposition, но **modal bitstring** — развёрнутая цепь; **warm-start** из известного `010100` даёт измеряемое сворачивание на noisy и IBM.
+
+```text
+python hp_lattice_exact.py
+python hp_qaoa_pipeline.py --stages ideal noisy ibm --ibm-all-ansatze --ibm-warm-sweep --ibm-backends ibm_fez ibm_kingston ibm_marrakesh --ibm-optimization-levels 1 2
+python hp_write_konspekt.py
+```
+
+Конспект: **`hp-hpphh-konspekt.md`**. Артеfactы: `output/hp_hpphh_pipeline_summary.json`, `output/hp_hpphh_pipeline_comparison.png`.
+
+### 5c. Cost functions (IBM Learning)
+
+- **Идея:** что именно минимизирует VQA; различие **Estimator ⟨H⟩** vs **Sampler + decode**; ловушка «низкий ⟨H⟩ ≠ modal bitstring» на примере HP QAOA.
+- **Связь:** H₂ VQE (Estimator) + HP pipeline (counts) в одной таблице метрик.
+
+```text
+python cost_functions_demo.py
+python cost_functions_write_konspekt.py
+```
+
+Конспект: **`cost-functions-konspekt.md`**. График: `output/cost_functions_demo_comparison.png`.
+
+### 5d. Grover на IBM (Sampler)
+
+- **Идея:** одна итерация Grover для |11⟩; сравнение Aer (100%) vs IBM (~89% на `ibm_fez`).
+- **Отличие от VQA:** нет cost function — только усиление амплитуды и sampling.
+
+```text
+python grover_two_qubits.py --ibm --shots-ibm 1024
+python grover_write_konspekt.py
+```
+
+Конспект: **`grover-ibm-konspekt.md`**. Гистограмма: `output/grover_histogram_aer_vs_ibmq.png`.
+
+### 5e. Transpile levels 0–3 (локально)
+
+- **Идея:** `generate_preset_pass_manager(optimization_level=0..3)` на GenericBackendV2; depth/2Q vs noisy sampling success при **фиксированных θ**.
+- **Схемы:** Grover 2q, HP warm 6q, H₂ RA 4q (только метрики глубины).
+
+```text
+python transpile_levels_compare.py
+python transpile_write_konspekt.py
+```
+
+Конспект: **`transpile-levels-konspekt.md`**. Графики: `output/transpile_levels_depth.png`, `output/transpile_levels_noisy_success.png`.
+
+### 5g. IBM trial lab — три кейса «только на железе»
+
+- **Идея:** короткий пакет из **3 Sampler-job'ов** (batch), пока действует trial/open IBM:
+
+  1. **transpile A/B** — Grover 2q: `optimization_level=0` vs `3` на **одном чипе** (локальный `transpile_levels_compare.py` этого не показывает).
+  2. **readout** — |0⟩ и |1⟩ на 1 кубите: отдельно видны ошибки **измерения** (асимметрия 0 vs 1).
+  3. **CHSH** — неравенство Белла: S на железе ниже 2√2, но **> 2** — запутанность не «фейк».
+- **Связь:** дополняет Bell/GHZ/Grover/teleport и Estimator-треки (`vqe_h2_ibm_*`).
+
+```text
+python ibm_hardware_learning_pack.py
+python ibm_hardware_learning_pack.py --cases transpile_ab readout chsh --shots 2048
+python ibm_trial_max_run.py --resume
+python ibm_trial_lab_write_konspekt.py
+python ibm_trial_max_write_konspekt.py
+```
+
+Конспекты: **`ibm-trial-lab-konspekt.md`**, **`ibm-trial-max-konspekt.md`**. JSON/PNG: `output/ibm_trial_learning_pack.json`, `output/ibm_trial_max_run.json`, `output/ibm_trial_*.png`.
+
+### 5f. IBM VAD — Variational Algorithm Design
+
+- **Курс IBM:** [Variational algorithm design](https://quantum.cloud.ibm.com/learning/courses/variational-algorithm-design) — теория + badge exam.
+- **Лаборатория:** `vad_lab.py` — reference states (HP warm), optimization loops (COBYLA/SPSA/Nelder-Mead), ansatz reps.
+
+```text
+python vad_lab.py --demos all
+python vad_write_konspekt.py
+```
+
+Мастер-конспект: **`vad-konspekt.md`** (карта всех 7 уроков → наши скрипты).
+
+Подробные уроки по порядку IBM: `vad-lesson-variational-algorithms.md` → … → `vad-lesson-examples-applications.md` (полный список в §10 `vad-konspekt.md`). Для exam badge — quiz на [IBM Training](https://www.ibm.com/training/) после прохождения уроков курса.
 
 ---
 

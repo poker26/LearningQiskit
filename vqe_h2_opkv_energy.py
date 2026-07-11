@@ -49,18 +49,25 @@ def load_counts_payload(counts_path: Path) -> dict[str, int]:
     return {str(key): int(value) for key, value in raw_counts.items()}
 
 
-def compute_energy_from_manifest(manifest_path: Path) -> dict:
+def compute_energy_from_manifest(
+    manifest_path: Path,
+    *,
+    counts_subdirectory: Path | None = None,
+) -> dict:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("mode") != "energy":
         raise ValueError("Manifest должен быть mode=energy (сначала vqe_h2_opkv_export --mode energy).")
 
     manifest_directory = manifest_path.parent
+    counts_root_directory = manifest_directory
+    if counts_subdirectory is not None:
+        counts_root_directory = manifest_directory / counts_subdirectory
     group_results: list[dict] = []
     total_electronic_energy = 0.0
 
     for group_entry in manifest["groups"]:
         counts_filename = group_entry["counts_template_file"]
-        counts_path = manifest_directory / counts_filename
+        counts_path = counts_root_directory / counts_filename
         counts_payload = json.loads(counts_path.read_text(encoding="utf-8"))
         counts = load_counts_payload(counts_path)
         opkv_backend = counts_payload.get("opkv_backend", "unknown")
